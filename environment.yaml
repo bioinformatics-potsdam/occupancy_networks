@@ -1,4 +1,4 @@
-name: mesh_funcspace
+name: occupancy_networks
 channels:
   - nvidia/label/cuda-11.8.0
   - pytorch
