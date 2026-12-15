@@ -1,0 +1,17 @@
+#!/bin/bash
+
+#SBATCH --partition=all
+#SBATCH --nodes=1
+#SBATCH --nodelist=n-hpc-cb5
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=5
+#SBATCH --mem=5G
+#SBATCH --time=5-00:00
+#SBATCH --chdir=/work/masoomy/Apps/occupancy_networks/codes/preprocess/slurm
+#SBATCH --mail-type=NONE
+#SBATCH --output=slurm-%j.out
+
+module load lang/Anaconda3/2025.05.00
+source activate base
+
+python3 -u /work/masoomy/Apps/occupancy_networks/codes/preprocess/make_point_cloud.py

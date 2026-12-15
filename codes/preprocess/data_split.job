@@ -1,0 +1,16 @@
+#!/bin/bash
+
+#SBATCH --partition=all              # on the partition "all"
+#SBATCH --nodes=1                    # on a single node
+#SBATCH --ntasks=1                   # with a single task (this should always b$
+#SBATCH --cpus-per-task=1             # with that many cpu cores
+#SBATCH --mem=1G                   # will require that amount of RAM at maxim$
+#SBATCH --time=5-00:00               # maximum runtime of the job as "d-hh:mm"
+#SBATCH --chdir=/work/masoomy/Apps/occupancy_networks/codes/preprocess/slurm
+#SBATCH --mail-type=NONE              # always get mail notifications
+#SBATCH --output=slurm-%j.out        # standard out of the job into this file (also stderr)
+
+module load lang/Anaconda3/2025.05.00
+source activate base
+python3 -u /work/masoomy/Apps/occupancy_networks/codes/preprocess/data_split.py
+
