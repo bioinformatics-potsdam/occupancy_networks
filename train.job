@@ -1,0 +1,25 @@
+#!/bin/bash
+
+#SBATCH --partition=gpu
+#SBATCH --nodes=1
+#SBATCH --nodelist=n-hpc-gz6
+#SBATCH --gres=gpu:a100_40gb:1
+#SBATCH --cpus-per-gpu=10
+#SBATCH --mem=10G
+#SBATCH --time=5-00:00
+#SBATCH --chdir=/work/masoomy/Apps/occupancy_networks/slurm
+#SBATCH --mail-type=ALL
+#SBATCH --output=slurm-%j.out
+
+module load lang/Anaconda3/2022.10
+
+# Initialize conda for this non-interactive shell
+source "$(conda info --base)/etc/profile.d/conda.sh"
+
+# Activate environment
+conda activate mesh_funcspace
+
+# Fix MKL/libgomp conflict
+export MKL_THREADING_LAYER=GNU
+
+python /work/masoomy/Apps/occupancy_networks/train.py "$1"
