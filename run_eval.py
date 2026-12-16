@@ -20,6 +20,8 @@ with open(Path(out_dir, "config_train.yaml"), "r") as f:
 
 #cfg['data']['test_split'] = split
 cfg['data']['test_split'] = str(seed)+'_'+split
+cfg['data']['path'] = str(Path(REPO_ROOT_DIR, 'data', 'DIRECTION'))
+cfg['training']['out_dir'] = str(out_dir)
 cfg['test']['model_file'] = 'model_best.pt'
 
 with open(Path(out_dir, "config_eval.yaml"), "w") as f:

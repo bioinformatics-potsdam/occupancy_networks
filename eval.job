@@ -7,12 +7,7 @@
 #SBATCH --cpus-per-gpu=10
 #SBATCH --mem=10G
 #SBATCH --time=5-00:00
-#SBATCH --chdir=/work/masoomy/Apps/occupancy_networks/slurm
 #SBATCH --mail-type=NONE
-#SBATCH --output=slurm-%j.out
+#SBATCH --output=slurm/slurm-%j.out
 
-module load lang/Anaconda3/2022.10   # FIXED: Replace with available version
-
-source activate occupancy_networks
-
-python3 /work/masoomy/Apps/occupancy_networks/eval.py "$1"
+python3 eval.py "$1"

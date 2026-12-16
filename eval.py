@@ -1,5 +1,6 @@
 import argparse
 import os
+from pathlib import Path
 import sys
 import pandas as pd
 import torch
@@ -18,7 +19,8 @@ parser.add_argument('--no-cuda', action='store_true', help='Do not use cuda.')
 
 # Get configuration and basic arguments
 args = parser.parse_args()
-cfg = config.load_config(args.config, '/work/masoomy/Apps/occupancy_networks/configs/default.yaml')
+DEFAULT_CONFIG_PATH = Path(__file__).resolve().parent / 'configs' / 'default.yaml'
+cfg = config.load_config(args.config, DEFAULT_CONFIG_PATH)
 is_cuda = (torch.cuda.is_available() and not args.no_cuda)
 device = torch.device("cuda" if is_cuda else "cpu")
 
