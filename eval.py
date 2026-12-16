@@ -1,11 +1,13 @@
 import argparse
 import os
+import sys
 import pandas as pd
 import torch
 import numpy as np
 from tqdm import tqdm
 from im2mesh import config, data
 from im2mesh.checkpoints import CheckpointIO
+import binvox_rw
 
 
 parser = argparse.ArgumentParser(
@@ -16,14 +18,17 @@ parser.add_argument('--no-cuda', action='store_true', help='Do not use cuda.')
 
 # Get configuration and basic arguments
 args = parser.parse_args()
-cfg = config.load_config(args.config, 'configs/default.yaml')
+cfg = config.load_config(args.config, '/work/masoomy/Apps/occupancy_networks/configs/default.yaml')
 is_cuda = (torch.cuda.is_available() and not args.no_cuda)
 device = torch.device("cuda" if is_cuda else "cpu")
 
+split = cfg['data']['test_split']
+
 # Shorthands
 out_dir = cfg['training']['out_dir']
-out_file = os.path.join(out_dir, 'eval_full.pkl')
-out_file_class = os.path.join(out_dir, 'eval.csv')
+os.makedirs(out_dir+'/eval', exist_ok=True)
+out_file = os.path.join(out_dir+'/eval', split+'_'+'eval.pkl')
+out_file_class = os.path.join(out_dir+'/eval', split+'_'+'eval.csv')
 
 # Dataset
 dataset = config.get_dataset('test', cfg, return_idx=True)
@@ -84,15 +89,23 @@ for it, data in enumerate(tqdm(test_loader)):
         'modelname':modelname,
     }
     eval_dicts.append(eval_dict)
-    eval_data = trainer.eval_step(data)
+    eval_data, recon = trainer.eval_step(data)
     eval_dict.update(eval_data)
 
+    loc = [0.0, 0.0, 0.0]
+    scale = 1.0
+    recon = np.squeeze(recon, axis=0)
+
+    os.makedirs(os.path.join(out_dir+'/eval', 'recon', split, modelname), exist_ok=True)
+    with open(os.path.join(out_dir+'/eval', 'recon', split, modelname, 'model.binvox'), 'wb') as f:
+        model = binvox_rw.Voxels(recon, dims=recon.shape, translate=loc, scale=scale, axis_order='xyz')
+        model.write(f)
 
 # Create pandas dataframe and save
 eval_df = pd.DataFrame(eval_dicts)
 eval_df.set_index(['idx'], inplace=True)
 eval_df.to_pickle(out_file)
-
+"""
 # Create CSV file  with main statistics
 eval_df_class = eval_df.groupby(by=['class name']).mean()
 eval_df_class.to_csv(out_file_class)
@@ -100,3 +113,17 @@ eval_df_class.to_csv(out_file_class)
 # Print results
 eval_df_class.loc['mean'] = eval_df_class.mean()
 print(eval_df_class)
+"""
+
+iou_mean = eval_df['iou'].mean()
+iou_std = eval_df['iou'].std()
+
+iou_voxels_mean = eval_df['iou_voxels'].mean()
+iou_voxels_std = eval_df['iou_voxels'].std()
+
+str_name = f'{iou_voxels_mean:.4f}_{iou_voxels_std:.4f}'
+
+os.rename(os.path.join(out_dir+'/eval', split+'_'+'eval.pkl'), os.path.join(out_dir+'/eval', split+'_'+str_name+'.pkl'))
+
+
+print('done.')

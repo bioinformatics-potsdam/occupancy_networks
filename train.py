@@ -1,14 +1,17 @@
+import os
+os.environ["PYTORCH_CUDA_ALLOC_CONF"] = "expandable_segments:True"
+
 import torch
 import torch.optim as optim
 from tensorboardX import SummaryWriter
 import numpy as np
-import os
+
 import argparse
 import time
 import matplotlib; matplotlib.use('Agg')
 from im2mesh import config, data
 from im2mesh.checkpoints import CheckpointIO
-
+import matplotlib.pyplot as plt
 
 # Arguments
 parser = argparse.ArgumentParser(
@@ -21,7 +24,7 @@ parser.add_argument('--exit-after', type=int, default=-1,
                          'with exit code 2.')
 
 args = parser.parse_args()
-cfg = config.load_config(args.config, 'configs/default.yaml')
+cfg = config.load_config(args.config, '/work/masoomy/Apps/occupancy_networks/configs/default.yaml')
 is_cuda = (torch.cuda.is_available() and not args.no_cuda)
 device = torch.device("cuda" if is_cuda else "cpu")
 
@@ -31,6 +34,9 @@ t0 = time.time()
 # Shorthands
 out_dir = cfg['training']['out_dir']
 batch_size = cfg['training']['batch_size']
+input_length = cfg['data']['input_length']
+n_epochs = cfg['training']['n_epochs']
+threshold = cfg['test']['threshold']
 backup_every = cfg['training']['backup_every']
 exit_after = args.exit_after
 
@@ -64,7 +70,7 @@ val_loader = torch.utils.data.DataLoader(
 
 # For visualizations
 vis_loader = torch.utils.data.DataLoader(
-    val_dataset, batch_size=12, shuffle=True,
+    val_dataset, batch_size=10, shuffle=True,
     collate_fn=data.collate_remove_none,
     worker_init_fn=data.worker_init_fn)
 data_vis = next(iter(vis_loader))
@@ -115,55 +121,107 @@ nparameters = sum(p.numel() for p in model.parameters())
 print(model)
 print('Total number of parameters: %d' % nparameters)
 
-while True:
-    epoch_it += 1
-#     scheduler.step()
+train_loss_epoch = []
+val_loss_epoch = []
 
+val_iou_voxels_epoch = []
+
+for epoch_it in range(n_epochs):
+    #epoch_it += 1
+#     scheduler.step()
+    losss = []
     for batch in train_loader:
         it += 1
         loss = trainer.train_step(batch)
         logger.add_scalar('train/loss', loss, it)
+        losss.append(loss)
+    losss = np.array(losss)
+    loss_mean = np.mean(losss)
+    train_loss_epoch.append([epoch_it, loss_mean])
 
-        # Print output
-        if print_every > 0 and (it % print_every) == 0:
-            print('[Epoch %02d] it=%03d, loss=%.4f'
-                  % (epoch_it, it, loss))
+    # Print output
+    if print_every > 0 and (epoch_it % print_every) == 0:
+        print('[Epoch %02d] it=%03d, loss=%.4f'
+                % (epoch_it, it, loss))
+        print(f"Allocated: {torch.cuda.memory_allocated() / 1024**3:.2f} GB")
+        print(f"Reserved : {torch.cuda.memory_reserved() / 1024**3:.2f} GB")
 
-        # Visualize output
-        if visualize_every > 0 and (it % visualize_every) == 0:
-            print('Visualizing')
-            trainer.visualize(data_vis)
+    # Visualize output
+    if visualize_every > 0 and (epoch_it % visualize_every) == 0:
+        print('Visualizing')
+        trainer.epoch_it = epoch_it
+        trainer.visualize(data_vis)
 
-        # Save checkpoint
-        if (checkpoint_every > 0 and (it % checkpoint_every) == 0):
-            print('Saving checkpoint')
-            checkpoint_io.save('model.pt', epoch_it=epoch_it, it=it,
-                               loss_val_best=metric_val_best)
+    # Save checkpoint
+    #if (checkpoint_every > 0 and (epoch_it % checkpoint_every) == 0):
+    #    print('Saving checkpoint')
+    #    checkpoint_io.save('model.pt', epoch_it=epoch_it, it=it,
+    #                        loss_val_best=metric_val_best)
 
-        # Backup if necessary
-        if (backup_every > 0 and (it % backup_every) == 0):
-            print('Backup checkpoint')
-            checkpoint_io.save('model_%d.pt' % it, epoch_it=epoch_it, it=it,
-                               loss_val_best=metric_val_best)
-        # Run validation
-        if validate_every > 0 and (it % validate_every) == 0:
-            eval_dict = trainer.evaluate(val_loader)
-            metric_val = eval_dict[model_selection_metric]
-            print('Validation metric (%s): %.4f'
-                  % (model_selection_metric, metric_val))
+    # Backup if necessary
+    #if (backup_every > 0 and (epoch_it % backup_every) == 0):
+    #    print('Backup checkpoint')
+    #    checkpoint_io.save('model_%d.pt' % it, epoch_it=epoch_it, it=it,
+    #                        loss_val_best=metric_val_best)
+    
+    # Exit if necessary
+    #if exit_after > 0 and (time.time() - t0) >= exit_after:
+    #    print('Time limit reached. Exiting.')
+    #    checkpoint_io.save('model.pt', epoch_it=epoch_it, it=it,
+    #                        loss_val_best=metric_val_best)
+    #    exit(3)
+    
+    # Run validation
+    if validate_every > 0 and (epoch_it % validate_every) == 0:
+        eval_dict = trainer.evaluate(val_loader)
+        metric_val = eval_dict[model_selection_metric]
+        #print('Validation metric (%s): %.4f'
+        #      % (model_selection_metric, metric_val))
+        val_loss_epoch.append([epoch_it, eval_dict['loss']])
+        val_iou_voxels_epoch.append([epoch_it, eval_dict['iou_voxels']])
+        for eval_metric in eval_dict:
+            print(eval_metric, eval_dict[eval_metric])
 
-            for k, v in eval_dict.items():
-                logger.add_scalar('val/%s' % k, v, it)
+        for k, v in eval_dict.items():
+            logger.add_scalar('val/%s' % k, v, it)
 
-            if model_selection_sign * (metric_val - metric_val_best) > 0:
-                metric_val_best = metric_val
-                print('New best model (loss %.4f)' % metric_val_best)
-                checkpoint_io.save('model_best.pt', epoch_it=epoch_it, it=it,
-                                   loss_val_best=metric_val_best)
+        if model_selection_sign * (metric_val - metric_val_best) > 0:
+            metric_val_best = metric_val
+            print('New best model (loss %.4f)' % metric_val_best)
+            checkpoint_io.save('model_best.pt', epoch_it=epoch_it, it=it,
+                                loss_val_best=metric_val_best)
 
-        # Exit if necessary
-        if exit_after > 0 and (time.time() - t0) >= exit_after:
-            print('Time limit reached. Exiting.')
-            checkpoint_io.save('model.pt', epoch_it=epoch_it, it=it,
-                               loss_val_best=metric_val_best)
-            exit(3)
+
+os.makedirs(out_dir+'/stat', exist_ok=True)
+
+np.savetxt(out_dir+'/stat'+'/'+'train_loss_epoch.txt', train_loss_epoch)
+np.savetxt(out_dir+'/stat'+'/'+'val_loss_epoch.txt', val_loss_epoch)
+np.savetxt(out_dir+'/stat'+'/'+'val_iou_voxels_epoch.txt', val_iou_voxels_epoch)
+
+
+### stat vis
+
+train_loss_epoch = np.array(train_loss_epoch)
+val_loss_epoch = np.array(val_loss_epoch)
+val_iou_voxels_epoch = np.array(val_iou_voxels_epoch)
+
+fig, (ax1, ax2) = plt.subplots(2, 1)  # (rows, cols)
+
+ax1.semilogy(train_loss_epoch[:,0], train_loss_epoch[:,1], label='train')
+ax1.semilogy(val_loss_epoch[:,0], val_loss_epoch[:,1], label='val')
+ax1.set_title('loss')
+ax1.set_xlabel('epoch')
+ax1.legend()
+
+ax2.plot(val_iou_voxels_epoch[:,0], val_iou_voxels_epoch[:,1], label='val')
+ax2.set_title('iou')
+ax2.set_xlabel('epoch')
+ax2.legend()
+
+plt.tight_layout()
+plt.savefig(os.path.join(out_dir+'/stat', 'stat.jpg'))
+plt.close()
+# plt.show()
+
+
+print('done.')
