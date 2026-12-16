@@ -15,13 +15,16 @@ class VoxelEncoder(nn.Module):
         super().__init__()
         self.actvn = F.relu
 
-        self.conv_in = nn.Conv3d(1, 32, 3, padding=1)
+        self.input_length = 64
+        self.output_length = 2*int(self.input_length/32)
 
-        self.conv_0 = nn.Conv3d(32, 64, 3, padding=1, stride=2)
+        self.conv_in = nn.Conv3d(1, self.input_length, 3, padding=1)
+
+        self.conv_0 = nn.Conv3d(self.input_length, 64, 3, padding=1, stride=2)
         self.conv_1 = nn.Conv3d(64, 128, 3, padding=1, stride=2)
         self.conv_2 = nn.Conv3d(128, 256, 3, padding=1, stride=2)
         self.conv_3 = nn.Conv3d(256, 512, 3, padding=1, stride=2)
-        self.fc = nn.Linear(512 * 2 * 2 * 2, c_dim)
+        self.fc = nn.Linear(512 * self.output_length * self.output_length * self.output_length, c_dim)
 
     def forward(self, x):
         batch_size = x.size(0)
@@ -33,7 +36,7 @@ class VoxelEncoder(nn.Module):
         net = self.conv_2(self.actvn(net))
         net = self.conv_3(self.actvn(net))
 
-        hidden = net.view(batch_size, 512 * 2 * 2 * 2)
+        hidden = net.view(batch_size, 512 * self.output_length * self.output_length * self.output_length)
         c = self.fc(self.actvn(hidden))
 
         return c
@@ -53,13 +56,16 @@ class CoordVoxelEncoder(nn.Module):
         super().__init__()
         self.actvn = F.relu
 
-        self.conv_in = nn.Conv3d(4, 32, 3, padding=1)
+        self.input_length = 64
+        self.output_length = 2*int(self.input_length/32)
 
-        self.conv_0 = nn.Conv3d(32, 64, 3, padding=1, stride=2)
+        self.conv_in = nn.Conv3d(4, self.input_length, 3, padding=1)
+
+        self.conv_0 = nn.Conv3d(self.input_length, 64, 3, padding=1, stride=2)
         self.conv_1 = nn.Conv3d(64, 128, 3, padding=1, stride=2)
         self.conv_2 = nn.Conv3d(128, 256, 3, padding=1, stride=2)
         self.conv_3 = nn.Conv3d(256, 512, 3, padding=1, stride=2)
-        self.fc = nn.Linear(512 * 2 * 2 * 2, c_dim)
+        self.fc = nn.Linear(512 * self.output_length * self.output_length * self.output_length, c_dim)
 
     def forward(self, x):
         batch_size = x.size(0)
@@ -83,7 +89,7 @@ class CoordVoxelEncoder(nn.Module):
         net = self.conv_2(self.actvn(net))
         net = self.conv_3(self.actvn(net))
 
-        hidden = net.view(batch_size, 512 * 2 * 2 * 2)
+        hidden = net.view(batch_size, 512 * self.output_length * self.output_length * self.output_length)
         c = self.fc(self.actvn(hidden))
 
         return c

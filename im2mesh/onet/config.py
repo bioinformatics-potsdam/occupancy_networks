@@ -76,6 +76,7 @@ def get_trainer(model, optimizer, cfg, device, **kwargs):
         device=device, input_type=input_type,
         vis_dir=vis_dir, threshold=threshold,
         eval_sample=cfg['training']['eval_sample'],
+        out_dir=out_dir, epoch_it=None,
     )
 
     return trainer
@@ -128,7 +129,10 @@ def get_data_fields(mode, cfg):
         mode (str): the mode which is used
         cfg (dict): imported yaml config
     '''
-    points_transform = data.SubsamplePoints(cfg['data']['points_subsample'])
+
+    input_length = 64
+
+    points_transform = data.SubsamplePoints(cfg['data']['points_subsample'] * int(input_length/32)*int(input_length/32)*int(input_length/32))
     with_transforms = cfg['model']['use_camera']
 
     fields = {}
